@@ -279,7 +279,7 @@ class MainActivity : Activity() {
             }
         }
         UltronWakeService.onLevel = { v ->
-            orb.amplitude = v
+            orb.level = v
         }
     }
 
@@ -400,7 +400,7 @@ class MainActivity : Activity() {
             append(if (r.ok) "done · ${r.steps}" else "fail · ${r.error}")
             UltronCursorOverlay.stop(this)
             main.post {
-                orb.state = SiriOrbView.State.IDLE
+                orb.state = if (r.ok) SiriOrbView.State.IDLE else SiriOrbView.State.ERROR
                 statusText.text = if (r.ok) "ho gaya" else "nahi hua"
                 hintText.text = if (r.ok) "${r.steps} steps" else r.error.take(80)
                 main.postDelayed({ refresh() }, 2500)
