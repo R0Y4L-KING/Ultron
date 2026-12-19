@@ -25,8 +25,8 @@ object GeminiVision {
     const val DEFAULT_MODEL = "gemini-3.8-flash"
 
     private const val HOST = "https://generativelanguage.googleapis.com/v1beta"
-    private const val MAX_EDGE = 900
-    private const val JPEG_QUALITY = 72
+    private const val MAX_EDGE = 768
+    private const val JPEG_QUALITY = 65
 
     data class Action(
         val action: String,
@@ -80,6 +80,18 @@ object GeminiVision {
             .put("required", JSONArray().put("thought").put("action"))
     }
 
+    private fun generationConfig(think: Boolean): JSONObject {
+        val cfg = JSONObject()
+            .put("temperature", 0.15)
+            .put("maxOutputTokens", 400)
+            .put("responseMimeType", "application/json")
+            .put("responseSchema", schema())
+        // Gemini 3.x/4.x "think" by default, which on a full screenshot can push a
+        // single step past the read timeout. Zero budget keeps a step at 2-4 s.
+        if (think) cfg.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+        return cfg
+    }
+
     private fun shrink(screen: Bitmap): ByteArray {
         val w = screen.width
         val h = screen.height
@@ -121,36 +133,52 @@ object GeminiVision {
                     )
                 })
             )
-            put(
-                "generationConfig", JSONObject()
-                    .put("temperature", 0.15)
-                    .put("responseMimeType", "application/json")
-                    .put("responseSchema", schema())
-            )
+            put("generationConfig", generationConfig(true))
         }
 
         val url = URL("$HOST/models/$model:generateContent?key=$apiKey")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 15000
-            readTimeout = 30000
-            doOutput = true
-            setRequestProperty("content-type", "application/json; charset=utf-8")
+
+        fun post(payload: JSONObject): Pair<Int, String> {
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20000
+                readTimeout = 90000
+                doOutput = true
+                setRequestProperty("content-type", "application/json; charset=utf-8")
+            }
+            return try {
+                conn.outputStream.use { it.write(payload.toString().toByteArray()) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                code to (stream?.bufferedReader()?.use { it.readText() } ?: "")
+            } finally {
+                conn.disconnect()
+            }
         }
 
         return try {
-            conn.outputStream.use { it.write(body.toString().toByteArray()) }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code !in 200..299) {
-                return Action("error", thought = "HTTP $code: ${text.take(300)}")
+            var code: Int
+            var text: String
+            val first = post(body)
+            code = first.first
+            text = first.second
+
+            // Some models reject thinkingConfig outright. Retry once without it.
+            if (code == 400 && text.contains("thinking", ignoreCase = true)) {
+                val retry = JSONObject(body.toString())
+                retry.put("generationConfig", generationConfig(false))
+                val second = post(retry)
+                code = second.first
+                text = second.second
             }
-            parse(text)
+
+            if (code !in 200..299) {
+                Action("error", thought = "HTTP $code: ${text.take(300)}")
+            } else {
+                parse(text)
+            }
         } catch (t: Throwable) {
-            Action("error", thought = t.message ?: "network failed")
-        } finally {
-            conn.disconnect()
+            Action("error", thought = (t.message ?: "network failed") + " [$model]")
         }
     }
 

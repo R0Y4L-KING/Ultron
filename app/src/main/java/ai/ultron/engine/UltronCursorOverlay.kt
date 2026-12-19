@@ -36,7 +36,11 @@ class UltronCursorOverlay : Service() {
 
         private const val CHANNEL_ID = "ultron_cursor"
         private const val NOTIFICATION_ID = 4207
-        private const val SIZE_DP = 56
+        private const val SIZE_DP = 76
+
+        /** Kyun cursor nahi dikha - UI isko padh sakti hai. */
+        @Volatile
+        var lastError: String? = null
 
         fun start(ctx: Context) {
             val i = Intent(ctx, UltronCursorOverlay::class.java)
@@ -120,10 +124,13 @@ class UltronCursorOverlay : Service() {
         try {
             wm.addView(v, lp)
         } catch (t: Throwable) {
+            lastError = t.message ?: t.javaClass.simpleName
             return
         }
+        lastError = null
         view = v
         params = lp
+        main.postDelayed({ pulse() }, 250)
     }
 
     private fun removeCursor() {
@@ -166,13 +173,20 @@ class UltronCursorOverlay : Service() {
     }
 
     fun pulse() {
-        main.post { view?.let { it.pulseScale = 1.6f; it.invalidate() } }
+        main.post { view?.let { it.pulseScale = 1.25f; it.invalidate() } }
     }
 
     private class CursorView(ctx: Context) : View(ctx) {
+        private val d = ctx.resources.displayMetrics.density
+
+        private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 6f * d
+            color = Color.parseColor("#B3FFFFFF")
+        }
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 4f
+            strokeWidth = 4f * d
             color = Color.parseColor("#6EA8FF")
         }
         private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -182,7 +196,7 @@ class UltronCursorOverlay : Service() {
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = Color.WHITE
-            textSize = 22f
+            textSize = 12f * d
         }
 
         var label: String = ""
@@ -191,9 +205,11 @@ class UltronCursorOverlay : Service() {
         override fun onDraw(canvas: Canvas) {
             val cx = width / 2f
             val cy = height / 2f
-            canvas.drawCircle(cx, cy, 20f * pulseScale, ring)
-            canvas.drawCircle(cx, cy, 6f, dot)
-            if (label.isNotEmpty()) canvas.drawText(label, cx + 26f, cy + 6f, text)
+            val r = 26f * d * pulseScale
+            canvas.drawCircle(cx, cy, r, halo)
+            canvas.drawCircle(cx, cy, r, ring)
+            canvas.drawCircle(cx, cy, 8f * d, dot)
+            if (label.isNotEmpty()) canvas.drawText(label, cx + r + 6f * d, cy + 4f * d, text)
         }
     }
 }
