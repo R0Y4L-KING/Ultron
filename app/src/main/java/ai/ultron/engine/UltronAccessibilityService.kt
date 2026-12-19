@@ -218,7 +218,7 @@ class UltronAccessibilityService : AccessibilityService() {
             "enter" -> {
                 val n = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
                 val ime = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                    n.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
+                    n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
                 ime || tapCenter(n)
             }
             "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
