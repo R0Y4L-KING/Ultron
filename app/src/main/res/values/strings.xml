@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ULTRON</string>
+    <string name="accessibility_label">ULTRON screen control</string>
+    <string name="accessibility_description">ULTRON ko screen padhne aur tap karne ki permission chahiye taaki aapke bolne par doosri apps chala sake.</string>
+</resources>

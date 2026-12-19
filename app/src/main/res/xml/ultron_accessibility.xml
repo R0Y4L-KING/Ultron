@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Place at: android/app/src/main/res/xml/ultron_accessibility.xml
+  Add this string to res/values/strings.xml:
+    <string name="ultron_accessibility_description">ULTRON ko screen padhne aur tap karne ki permission chahiye taaki aapke bolne par doosri apps chala sake.</string>
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeAllMask"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/ultron_accessibility_description"
+    android:notificationTimeout="100"
+    android:settingsActivity="com.shivanshu.myiris.MainActivity" />
