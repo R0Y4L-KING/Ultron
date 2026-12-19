@@ -57,7 +57,57 @@ class MainActivity : Activity() {
         setContentView(buildUi())
         wireWake()
         refresh()
+
+        CrashLog.read(this)?.let {
+            append("!! pichhli baar crash hua:")
+            append(it)
+            CrashLog.clear(this)
+        }
+
+        autoStart()
         intent?.getStringExtra("command")?.let { runCommand(it) }
+    }
+
+    /** Sab kuch khud chalu - user ko setup button dabane ki zaroorat nahi. */
+    private fun autoStart() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC_WAKE)
+        } else {
+            startWakeQuietly()
+        }
+    }
+
+    private fun startWakeQuietly() {
+        if (UltronWakeService.isOn) return
+        wireWake()
+        try {
+            UltronWakeService.start(this)
+        } catch (t: Throwable) {
+            append("wake start fail: ${t.message}")
+        }
+        main.postDelayed({ refresh() }, 900)
+    }
+
+    /** Ek hi button se bachi hui permissions, order me. */
+    private fun setupAll() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC_WAKE)
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            openOverlay()
+            return
+        }
+        if (UltronAccessibilityService.instance == null) {
+            openAccessibility()
+            return
+        }
+        if (UltronCapture.instance == null) {
+            askCapture()
+            return
+        }
+        startWakeQuietly()
+        toast("sab ready")
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -152,7 +202,9 @@ class MainActivity : Activity() {
             addView(chipRow)
         }
         root.addView(chipScroll)
-        root.addView(vgap(16))
+        root.addView(vgap(12))
+        root.addView(fullButton("START · sab ek saath") { setupAll() })
+        root.addView(vgap(14))
 
         // command
         val cmd = section("COMMAND")
