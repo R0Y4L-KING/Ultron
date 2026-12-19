@@ -47,6 +47,9 @@ class UltronWakeService : Service() {
         var onCommand: ((String) -> Unit)? = null
         var onStatus: ((String) -> Unit)? = null
 
+        /** 0..1 mic level, orb ko hilane ke liye. */
+        var onLevel: ((Float) -> Unit)? = null
+
         fun start(ctx: Context) {
             val i = Intent(ctx, UltronWakeService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i)
@@ -93,7 +96,9 @@ class UltronWakeService : Service() {
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) = Unit
         override fun onBeginningOfSpeech() = Unit
-        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onRmsChanged(rmsdB: Float) {
+            onLevel?.invoke(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
+        }
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
         override fun onPartialResults(partialResults: Bundle?) = Unit
