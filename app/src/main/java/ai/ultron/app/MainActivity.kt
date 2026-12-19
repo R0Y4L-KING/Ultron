@@ -46,7 +46,7 @@ class MainActivity : Activity() {
     private val bg = Color.parseColor("#0B0D12")
     private val card = Color.parseColor("#151A22")
     private val accent = Color.parseColor("#6EA8FF")
-    private val text = Color.parseColor("#E6EDF5")
+    private val ink = Color.parseColor("#E6EDF5")
     private val muted = Color.parseColor("#8A97A5")
     private val good = Color.parseColor("#4ADE80")
     private val bad = Color.parseColor("#F87171")
@@ -97,7 +97,7 @@ class MainActivity : Activity() {
     }
 
     private fun action(t: String, filled: Boolean = false, onClick: () -> Unit): TextView =
-        label(t, 14f, if (filled) Color.parseColor("#08111C") else text, true).apply {
+        label(t, 14f, if (filled) Color.parseColor("#08111C") else ink, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(13), 0, dp(13))
             background = if (filled) round(accent, 14) else round(Color.parseColor("#1D2430"), 14, Color.parseColor("#2C3644"))
@@ -142,7 +142,7 @@ class MainActivity : Activity() {
         commandField = EditText(this).apply {
             hint = "command likho ya BOLO dabao"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(ink)
             textSize = 15f
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = round(Color.parseColor("#1D2430"), 14, Color.parseColor("#2C3644"))
@@ -182,7 +182,7 @@ class MainActivity : Activity() {
         keyField = EditText(this).apply {
             hint = "Gemini API key"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(ink)
             textSize = 14f
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = round(Color.parseColor("#1D2430"), 12, Color.parseColor("#2C3644"))
@@ -194,7 +194,7 @@ class MainActivity : Activity() {
         modelField = EditText(this).apply {
             hint = "model"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(ink)
             textSize = 14f
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = round(Color.parseColor("#1D2430"), 12, Color.parseColor("#2C3644"))
