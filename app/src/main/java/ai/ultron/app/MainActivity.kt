@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -35,26 +36,26 @@ class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("ultron", MODE_PRIVATE) }
 
-    private lateinit var statusRow: LinearLayout
+    private lateinit var chips: LinearLayout
     private lateinit var logView: TextView
     private lateinit var keyField: EditText
     private lateinit var modelField: EditText
     private lateinit var commandField: EditText
-    private lateinit var micButton: TextView
-    private lateinit var wakeButton: TextView
+    private lateinit var wakeLabel: TextView
 
-    private val bg = Color.parseColor("#0B0D12")
-    private val card = Color.parseColor("#151A22")
-    private val accent = Color.parseColor("#6EA8FF")
-    private val ink = Color.parseColor("#E6EDF5")
-    private val muted = Color.parseColor("#8A97A5")
+    private val bg = Color.parseColor("#080A0F")
+    private val cardBg = Color.parseColor("#12161F")
+    private val line = Color.parseColor("#232A36")
+    private val accent = Color.parseColor("#7FB3FF")
+    private val ink = Color.parseColor("#E8EEF6")
+    private val muted = Color.parseColor("#7D8B9C")
     private val good = Color.parseColor("#4ADE80")
     private val bad = Color.parseColor("#F87171")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
-        wireWakeCallbacks()
+        wireWake()
         refresh()
         intent?.getStringExtra("command")?.let { runCommand(it) }
     }
@@ -64,158 +65,153 @@ class MainActivity : Activity() {
         intent?.getStringExtra("command")?.let { runCommand(it) }
     }
 
-    // ------------------------------------------------------------- drawing
+    // ---------------------------------------------------------------- helpers
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun round(fill: Int, radius: Int, stroke: Int? = null): GradientDrawable =
+    private fun box(fill: Int, radius: Int, border: Int? = null): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(radius).toFloat()
             setColor(fill)
-            if (stroke != null) setStroke(dp(1), stroke)
+            if (border != null) setStroke(dp(1), border)
         }
 
-    private fun circle(fill: Int): GradientDrawable =
-        GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(fill)
-        }
-
-    private fun label(t: String, size: Float, color: Int, bold: Boolean = false): TextView =
+    private fun txt(t: String, size: Float, color: Int, bold: Boolean = false): TextView =
         TextView(this).apply {
             text = t
             textSize = size
             setTextColor(color)
-            if (bold) setTypeface(Typeface.DEFAULT_BOLD)
+            if (bold) setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
         }
 
-    private fun cardLayout(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        background = round(card, 18)
-        setPadding(dp(16), dp(14), dp(16), dp(14))
-    }
-
-    private fun action(t: String, filled: Boolean = false, onClick: () -> Unit): TextView =
-        label(t, 14f, if (filled) Color.parseColor("#08111C") else ink, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(13), 0, dp(13))
-            background = if (filled) round(accent, 14) else round(Color.parseColor("#1D2430"), 14, Color.parseColor("#2C3644"))
-            setOnClickListener { onClick() }
-        }
-
-    private fun gap(h: Int): View = View(this).apply {
+    private fun vgap(h: Int): View = View(this).apply {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(h))
     }
+
+    private fun section(title: String): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = box(cardBg, 20, line)
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        addView(txt(title, 11f, muted, true).apply {
+            letterSpacing = 0.14f
+        })
+        addView(vgap(12))
+    }
+
+    private fun button(label: String, primary: Boolean = false, onClick: () -> Unit): TextView =
+        txt(label, 14f, if (primary) Color.parseColor("#08111C") else ink, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = if (primary) box(accent, 14) else box(Color.parseColor("#1A2029"), 14, line)
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+    private fun fullButton(label: String, primary: Boolean = false, onClick: () -> Unit): TextView =
+        button(label, primary, onClick).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+    private fun field(hint: String, password: Boolean = false): EditText =
+        EditText(this).apply {
+            this.hint = hint
+            setHintTextColor(muted)
+            setTextColor(ink)
+            textSize = 14.5f
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = box(Color.parseColor("#0D1117"), 12, line)
+            inputType = if (password)
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else InputType.TYPE_CLASS_TEXT
+            setSingleLine(true)
+        }
+
+    // ---------------------------------------------------------------- ui
 
     private fun buildUi(): ViewGroup {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            setPadding(dp(18), dp(30), dp(18), dp(18))
+            setPadding(dp(16), dp(28), dp(16), dp(24))
         }
 
-        root.addView(label("ULTRON", 30f, accent, true))
-        root.addView(label("Bolo, phone khud karega", 13f, muted))
-        root.addView(gap(16))
+        root.addView(txt("ULTRON", 27f, ink, true))
+        root.addView(txt("phone control · gemini vision", 12f, muted).apply {
+            setPadding(0, dp(2), 0, 0)
+        })
+        root.addView(vgap(18))
 
-        // status card
-        val sc = cardLayout()
-        statusRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        sc.addView(statusRow)
-        root.addView(sc)
-        root.addView(gap(14))
-
-        // mic
-        micButton = label("BOLO", 18f, Color.parseColor("#08111C"), true).apply {
-            gravity = Gravity.CENTER
-            background = circle(accent)
-            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-            setOnClickListener { listen() }
+        // status chips
+        val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        chips = chipRow
+        val chipScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipRow)
         }
-        root.addView(micButton)
-        root.addView(gap(14))
+        root.addView(chipScroll)
+        root.addView(vgap(16))
 
         // command
-        commandField = EditText(this).apply {
-            hint = "command likho ya BOLO dabao"
-            setHintTextColor(muted)
-            setTextColor(ink)
-            textSize = 15f
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = round(Color.parseColor("#1D2430"), 14, Color.parseColor("#2C3644"))
-            inputType = InputType.TYPE_CLASS_TEXT
-            setSingleLine(true)
+        val cmd = section("COMMAND")
+        commandField = field("whatsapp par 9999999999 ko Hlo bhejo")
+        cmd.addView(commandField)
+        cmd.addView(vgap(10))
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
-        root.addView(commandField)
-        root.addView(gap(10))
-        root.addView(action("CHALAO", filled = true) { runCommand(commandField.text.toString()) })
-        root.addView(gap(8))
-
-        wakeButton = action("WAKE WORD ON karo") { toggleWake() }
-        root.addView(wakeButton)
-        root.addView(gap(8))
-        root.addView(action("ROK DO") {
+        row.addView(button("BOLO") { listen() })
+        row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(8), 1) })
+        row.addView(button("CHALAO", primary = true) { runCommand(commandField.text.toString()) })
+        cmd.addView(row)
+        cmd.addView(vgap(8))
+        cmd.addView(fullButton("ROK DO") {
             UltronAgent.stop()
             append("rok diya")
         })
-        root.addView(gap(18))
+        root.addView(cmd)
+        root.addView(vgap(12))
 
-        // permissions
-        val pc = cardLayout()
-        pc.addView(label("PERMISSIONS", 12f, muted, true))
-        pc.addView(gap(8))
-        pc.addView(action("1. Accessibility") { openAccessibility() })
-        pc.addView(gap(6))
-        pc.addView(action("2. Overlay") { openOverlay() })
-        pc.addView(gap(6))
-        pc.addView(action("3. Screen capture") { askCapture() })
-        root.addView(pc)
-        root.addView(gap(14))
+        // wake
+        val wake = section("WAKE WORD")
+        wakeLabel = txt("", 13f, muted)
+        wake.addView(wakeLabel)
+        wake.addView(vgap(10))
+        wake.addView(fullButton("TOGGLE") { toggleWake() })
+        root.addView(wake)
+        root.addView(vgap(12))
 
-        // settings
-        val st = cardLayout()
-        st.addView(label("SETTINGS", 12f, muted, true))
-        st.addView(gap(8))
-        keyField = EditText(this).apply {
-            hint = "Gemini API key"
-            setHintTextColor(muted)
-            setTextColor(ink)
-            textSize = 14f
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = round(Color.parseColor("#1D2430"), 12, Color.parseColor("#2C3644"))
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        // setup
+        val setup = section("SETUP")
+        setup.addView(fullButton("1 · Accessibility") { openAccessibility() })
+        setup.addView(vgap(8))
+        setup.addView(fullButton("2 · Overlay") { openOverlay() })
+        setup.addView(vgap(8))
+        setup.addView(fullButton("3 · Screen capture") { askCapture() })
+        setup.addView(vgap(14))
+        keyField = field("Gemini API key", password = true).apply {
             setText(prefs.getString("key", ""))
         }
-        st.addView(keyField)
-        st.addView(gap(8))
-        modelField = EditText(this).apply {
-            hint = "model"
-            setHintTextColor(muted)
-            setTextColor(ink)
-            textSize = 14f
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = round(Color.parseColor("#1D2430"), 12, Color.parseColor("#2C3644"))
-            inputType = InputType.TYPE_CLASS_TEXT
+        setup.addView(keyField)
+        setup.addView(vgap(8))
+        modelField = field("model").apply {
             setText(prefs.getString("model", GeminiVision.DEFAULT_MODEL))
         }
-        st.addView(modelField)
-        st.addView(gap(8))
-        st.addView(action("Available models dekho") { listModels() })
-        root.addView(st)
-        root.addView(gap(14))
+        setup.addView(modelField)
+        setup.addView(vgap(8))
+        setup.addView(fullButton("Available models dekho") { listModels() })
+        root.addView(setup)
+        root.addView(vgap(12))
 
         // log
-        val lc = cardLayout()
-        lc.addView(label("LOG", 12f, muted, true))
-        lc.addView(gap(6))
-        logView = label("", 11f, Color.parseColor("#9FB0C0")).apply {
+        val logCard = section("LOG")
+        logView = txt("", 11f, Color.parseColor("#93A4B8")).apply {
             typeface = Typeface.MONOSPACE
         }
-        lc.addView(logView)
-        root.addView(lc)
+        logCard.addView(logView)
+        root.addView(logCard)
 
         val scroll = ScrollView(this)
         scroll.addView(root)
@@ -223,34 +219,40 @@ class MainActivity : Activity() {
     }
 
     private fun chip(t: String, ok: Boolean): TextView =
-        label((if (ok) "●  " else "○  ") + t, 13f, if (ok) good else bad).apply {
-            setPadding(0, dp(3), 0, dp(3))
+        txt(t, 11.5f, if (ok) good else muted, true).apply {
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = box(Color.parseColor("#12161F"), 20, if (ok) Color.parseColor("#1F3B2A") else line)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = dp(6) }
         }
 
     private fun refresh() {
-        statusRow.removeAllViews()
-        statusRow.addView(chip("Accessibility", UltronAccessibilityService.instance != null))
-        statusRow.addView(chip("Overlay", Settings.canDrawOverlays(this)))
-        statusRow.addView(chip("Screen capture", UltronCapture.instance != null))
-        statusRow.addView(chip("Wake word", UltronWakeService.isOn))
-        statusRow.addView(chip("Cursor", UltronCursorOverlay.instance != null))
-        wakeButton?.text = if (UltronWakeService.isOn) "WAKE WORD OFF karo" else "WAKE WORD ON karo"
+        chips.removeAllViews()
+        chips.addView(chip("accessibility", UltronAccessibilityService.instance != null))
+        chips.addView(chip("overlay", Settings.canDrawOverlays(this)))
+        chips.addView(chip("capture", UltronCapture.instance != null))
+        chips.addView(chip("wake", UltronWakeService.isOn))
+        chips.addView(chip("cursor", UltronCursorOverlay.instance != null))
+
+        wakeLabel?.text = if (UltronWakeService.isOn)
+            "\"Hey Ultron\" sun raha hoon · band karne ke liye toggle dabao"
+        else
+            "Abhi band hai · OS recognizer par chalta hai (instant nahi)"
     }
 
-    private fun append(line: String) {
-        main.post { logView.append(line + "\n") }
+    private fun append(s: String) {
+        main.post { logView.append(s + "\n") }
     }
 
-    // ------------------------------------------------------------- wake
+    // ---------------------------------------------------------------- wake
 
-    private fun wireWakeCallbacks() {
-        UltronWakeService.onWake = {
-            main.post { append(">> Hey Ultron suna") }
-        }
-        UltronWakeService.onCommand = { cmd ->
+    private fun wireWake() {
+        UltronWakeService.onWake = { main.post { append(">> Hey Ultron") } }
+        UltronWakeService.onCommand = { c ->
             main.post {
-                append(">> command: $cmd")
-                runCommand(cmd)
+                append(">> $c")
+                runCommand(c)
             }
         }
         UltronWakeService.onStatus = { s ->
@@ -272,12 +274,12 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC_WAKE)
             return
         }
-        wireWakeCallbacks()
+        wireWake()
         UltronWakeService.start(this)
-        main.postDelayed({ refresh() }, 800)
+        main.postDelayed({ refresh() }, 900)
     }
 
-    // ------------------------------------------------------------- actions
+    // ---------------------------------------------------------------- actions
 
     private fun openAccessibility() = startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
@@ -316,7 +318,7 @@ class MainActivity : Activity() {
         append("models poochh raha hoon...")
         Thread {
             val list = GeminiVision.listModels(key)
-            append(if (list.isEmpty()) "koi model nahi mila" else "models: " + list.joinToString(", "))
+            append(if (list.isEmpty()) "koi model nahi mila" else list.joinToString(", "))
         }.start()
     }
 
@@ -328,29 +330,25 @@ class MainActivity : Activity() {
         val model = modelField.text.toString().trim().ifEmpty { GeminiVision.DEFAULT_MODEL }
 
         if (key.isEmpty()) return toast("API key daalo")
-        if (UltronAccessibilityService.instance == null) return toast("pehle accessibility on karo")
-        if (UltronCapture.instance == null) return toast("pehle screen capture shuru karo")
+        if (UltronAccessibilityService.instance == null) return toast("accessibility on karo")
+        if (UltronCapture.instance == null) return toast("screen capture shuru karo")
 
         prefs.edit().putString("key", key).putString("model", model).apply()
         commandField.setText(command)
 
         if (Settings.canDrawOverlays(this)) {
             UltronCursorOverlay.start(this)
-            main.postDelayed({
-                if (UltronCursorOverlay.instance == null) {
-                    append("overlay start nahi hua - permission dobara do")
-                }
-            }, 700)
         } else {
-            append("overlay permission nahi hai - cursor nahi dikhega")
+            append("overlay permission nahi hai")
         }
 
-        append("--- $command")
+        append("> $command")
         Thread {
             val r = UltronAgent.run(this, key, model, command, maxSteps = 12) { n, a ->
-                append("$n. ${a.action}  ${a.thought}")
+                append("$n. ${a.action} · ${a.thought}")
             }
-            append(if (r.ok) "ho gaya (${r.steps} step)" else "fail: ${r.error} (${r.steps} step)")
+            append(if (r.ok) "done · ${r.steps} steps" else "fail · ${r.error}")
+            UltronCursorOverlay.stop(this)
             main.post { refresh() }
         }.start()
         main.postDelayed({ refresh() }, 500)
@@ -358,7 +356,7 @@ class MainActivity : Activity() {
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 
-    // ------------------------------------------------------------- results
+    // ---------------------------------------------------------------- results
 
     @Deprecated("plain Activity on purpose")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -369,7 +367,7 @@ class MainActivity : Activity() {
                     UltronCapture.start(this, resultCode, data)
                     main.postDelayed({
                         refresh()
-                        append("screen capture chalu")
+                        append("capture chalu")
                     }, 900)
                 } else {
                     append("capture permission nahi mili")
@@ -378,7 +376,7 @@ class MainActivity : Activity() {
             REQ_SPEECH -> {
                 val said = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
                 if (!said.isNullOrBlank()) {
-                    append("suna: $said")
+                    append("suna · $said")
                     runCommand(said)
                 }
             }
@@ -391,10 +389,10 @@ class MainActivity : Activity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        val ok = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         when (requestCode) {
-            REQ_MIC -> if (granted) listen()
-            REQ_MIC_WAKE -> if (granted) toggleWake()
+            REQ_MIC -> if (ok) listen()
+            REQ_MIC_WAKE -> if (ok) toggleWake()
         }
     }
 

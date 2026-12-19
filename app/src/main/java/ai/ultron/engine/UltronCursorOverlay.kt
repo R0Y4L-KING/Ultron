@@ -10,6 +10,7 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -36,7 +37,7 @@ class UltronCursorOverlay : Service() {
 
         private const val CHANNEL_ID = "ultron_cursor"
         private const val NOTIFICATION_ID = 4207
-        private const val SIZE_DP = 76
+        private const val SIZE_DP = 44
 
         /** Kyun cursor nahi dikha - UI isko padh sakti hai. */
         @Volatile
@@ -117,8 +118,8 @@ class UltronCursorOverlay : Service() {
             PixelFormat.TRANSLUCENT,
         )
         lp.gravity = Gravity.TOP or Gravity.START
-        lp.x = resources.displayMetrics.widthPixels / 2 - px / 2
-        lp.y = resources.displayMetrics.heightPixels / 2 - px / 2
+        lp.x = resources.displayMetrics.widthPixels / 2
+        lp.y = resources.displayMetrics.heightPixels / 2
 
         val v = CursorView(this)
         try {
@@ -153,8 +154,9 @@ class UltronCursorOverlay : Service() {
             val half = lp.width / 2f
             val fromX = lp.x.toFloat()
             val fromY = lp.y.toFloat()
-            val toX = x - half
-            val toY = y - half
+            // Tip lands exactly on the target point, like a real pointer.
+            val toX = x
+            val toY = y
             val anim = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 220L
                 interpolator = DecelerateInterpolator()
@@ -179,37 +181,41 @@ class UltronCursorOverlay : Service() {
     private class CursorView(ctx: Context) : View(ctx) {
         private val d = ctx.resources.displayMetrics.density
 
-        private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 6f * d
-            color = Color.parseColor("#B3FFFFFF")
-        }
-        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 4f * d
-            color = Color.parseColor("#6EA8FF")
-        }
-        private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.parseColor("#6EA8FF")
-        }
-        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = Color.WHITE
-            textSize = 12f * d
+            setShadowLayer(4f * d, 0f, 2f * d, Color.parseColor("#99000000"))
         }
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f * d
+            color = Color.parseColor("#0B0D12")
+        }
+        private val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.parseColor("#6EA8FF")
+        }
+        private val path = Path()
 
         var label: String = ""
         var pulseScale: Float = 1f
 
         override fun onDraw(canvas: Canvas) {
-            val cx = width / 2f
-            val cy = height / 2f
-            val r = 26f * d * pulseScale
-            canvas.drawCircle(cx, cy, r, halo)
-            canvas.drawCircle(cx, cy, r, ring)
-            canvas.drawCircle(cx, cy, 8f * d, dot)
-            if (label.isNotEmpty()) canvas.drawText(label, cx + r + 6f * d, cy + 4f * d, text)
+            val s = 1.7f * d * pulseScale
+            path.reset()
+            // Classic pointer: tip at (0,0), body below-right.
+            path.moveTo(0f, 0f)
+            path.lineTo(0f, 16.5f * s)
+            path.lineTo(4.1f * s, 12.6f * s)
+            path.lineTo(6.9f * s, 19.2f * s)
+            path.lineTo(9.7f * s, 17.9f * s)
+            path.lineTo(6.9f * s, 11.3f * s)
+            path.lineTo(12.3f * s, 11.3f * s)
+            path.close()
+
+            canvas.drawPath(path, fill)
+            canvas.drawPath(path, edge)
+            canvas.drawCircle(4.6f * s, 5.2f * s, 1.5f * s, accent)
         }
     }
 }
