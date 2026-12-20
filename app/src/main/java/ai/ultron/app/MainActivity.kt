@@ -13,7 +13,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -35,6 +37,9 @@ class MainActivity : Activity() {
 
     private val main = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("ultron", MODE_PRIVATE) }
+
+    private var recognizer: SpeechRecognizer? = null
+    private var wasWakeOn = false
 
     private lateinit var orb: SiriOrbView
     private lateinit var statusText: TextView
@@ -343,20 +348,104 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
             return
         }
+
+        // Wake service aur command recognizer ek hi mic par nahi chal sakte.
+        // Pehle wake band, phir command sunо, phir wake wapas.
+        wasWakeOn = UltronWakeService.isOn
+        if (wasWakeOn) UltronWakeService.stop(this)
+
         orb.state = SiriOrbView.State.LISTENING
         statusText.text = "sun raha hoon..."
+        hintText.text = "bolo"
+
+        main.postDelayed({ startCommandRecognizer() }, 400)
+    }
+
+    private fun startCommandRecognizer() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            toast("is phone par speech recognition nahi hai")
+            finishListening()
+            return
+        }
+        if (recognizer == null) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also {
+                it.setRecognitionListener(commandListener)
+            }
+        }
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Bolo...")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
         try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(i, REQ_SPEECH)
+            recognizer?.startListening(i)
         } catch (t: Throwable) {
-            toast("speech app nahi mila")
-            refresh()
+            toast("mic start nahi hua")
+            finishListening()
         }
+    }
+
+    private val commandListener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) = Unit
+        override fun onBeginningOfSpeech() {
+            hintText.text = "sun raha hoon"
+        }
+
+        override fun onRmsChanged(rmsdB: Float) {
+            orb.level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+        }
+
+        override fun onBufferReceived(buffer: ByteArray?) = Unit
+        override fun onEndOfSpeech() = Unit
+        override fun onPartialResults(partialResults: Bundle?) = Unit
+        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+
+        override fun onError(error: Int) {
+            val msg = when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH,
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "kuch suna nahi, phir se bolo"
+                SpeechRecognizer.ERROR_AUDIO -> "mic busy hai"
+                SpeechRecognizer.ERROR_NETWORK,
+                SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "network nahi hai"
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "mic permission chahiye"
+                else -> "sun nahi paya ($error)"
+            }
+            main.post {
+                hintText.text = msg
+                append("mic error: $msg")
+                orb.state = SiriOrbView.State.IDLE
+            }
+            finishListening()
+        }
+
+        override fun onResults(results: Bundle?) {
+            val said = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull()
+            if (said.isNullOrBlank()) {
+                main.post { hintText.text = "kuch suna nahi" }
+                finishListening()
+                return
+            }
+            main.post {
+                append("suna · $said")
+                orb.level = 0f
+                runCommand(said)
+            }
+            finishListening(restartWake = false)
+        }
+    }
+
+    private fun finishListening(restartWake: Boolean = true) {
+        try {
+            recognizer?.cancel()
+        } catch (_: Throwable) {
+        }
+        main.postDelayed({
+            if (restartWake && wasWakeOn && !UltronAgent.isRunning) startWakeQuietly()
+            if (!UltronAgent.isRunning) refresh()
+        }, 700)
     }
 
     private fun listModels() {
@@ -455,6 +544,15 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+    }
+
+    override fun onDestroy() {
+        try {
+            recognizer?.destroy()
+        } catch (_: Throwable) {
+        }
+        recognizer = null
+        super.onDestroy()
     }
 
     companion object {
